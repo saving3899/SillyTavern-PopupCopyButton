@@ -1,0 +1,308 @@
+/* 팝업 복사/붙여넣기 버튼 스타일 */
+.popup-copy-utility-buttons {
+    display: flex !important;
+    gap: 8px !important;
+    width: 100% !important;
+}
+
+/* popup-controls를 세로로 배치 */
+.popup-controls.popup-copy-has-utility-buttons {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0px !important;
+    margin: 0 auto !important;
+}
+
+/* 확인/취소 버튼을 한 줄에 배치 */
+.popup-copy-action-buttons {
+    display: flex !important;
+    gap: 8px !important;
+    width: auto !important;
+    justify-content: center !important;
+}
+
+.popup-copy-action-buttons > .popup-button-ok,
+.popup-copy-action-buttons > .popup-button-cancel {
+    flex: none !important;
+    width: auto !important;
+}
+
+.popup-button-copy,
+.popup-button-paste,
+.popup-button-history {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+}
+
+.popup-button-copy {
+    flex: 1 !important;
+    min-width: 80px !important;
+}
+
+.popup-button-paste {
+    flex: 1.5 !important;
+    min-width: 100px !important;
+}
+
+.popup-button-history {
+    flex: 0.8 !important;
+    min-width: 50px !important;
+    max-width: 60px !important;
+}
+
+.popup-button-copy i,
+.popup-button-paste i,
+.popup-button-history i {
+    font-size: 14px !important;
+}
+
+/* 히스토리 모달 - 팝업보다 위에 표시 */
+.popup-copy-history-modal {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: rgba(0, 0, 0, 0.5) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 10000 !important;
+    animation: fadeIn 0.2s ease;
+    pointer-events: auto !important;
+}
+
+/* dialog 내부에 있을 때도 제대로 표시 */
+.popup .popup-copy-history-modal,
+dialog.popup .popup-copy-history-modal {
+    position: fixed !important;
+    z-index: 10000 !important;
+}
+
+.popup-copy-history-content {
+    position: relative !important;
+    z-index: 10001 !important;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.popup-copy-history-content {
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    width: 90%;
+    max-width: 600px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: slideUp 0.3s ease;
+}
+
+@keyframes slideUp {
+    from {
+        transform: translateY(20px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.popup-copy-history-header {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 6px 12px !important;
+    min-height: auto !important;
+    height: auto !important;
+}
+
+.popup-copy-history-header h3 {
+    margin: 0 !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+}
+
+.popup-copy-history-close {
+    background: none !important;
+    border: none !important;
+    font-size: 16px !important;
+    color: #666 !important;
+    cursor: pointer !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    transition: background 0.2s !important;
+    line-height: 1 !important;
+}
+
+.popup-copy-history-close:hover {
+    background: #e0e0e0;
+    color: #333;
+}
+
+.popup-copy-history-body {
+    padding: 20px;
+    overflow-y: auto;
+    flex: 1;
+}
+
+.popup-copy-history-settings {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.popup-copy-history-settings label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #666;
+}
+
+.popup-copy-history-settings select {
+    padding: 6px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.popup-copy-history-settings select:hover {
+    border-color: #999;
+}
+
+.popup-copy-history-settings select:focus {
+    outline: none;
+    border-color: #4a9eff;
+    box-shadow: 0 0 0 2px rgba(74, 158, 255, 0.2);
+}
+
+.popup-copy-history-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+}
+
+.popup-copy-history-item {
+    width: 100% !important;
+    padding: 8px 12px !important;
+    background: #f5f5f5 !important;
+    border: 1px solid #e0e0e0 !important;
+    border-radius: 6px !important;
+    text-align: left !important;
+    cursor: pointer !important;
+    transition: all 0.2s !important;
+    font-size: 13px !important;
+    color: #333 !important;
+    word-break: break-word !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    line-height: 1.5 !important;
+    min-height: auto !important;
+    max-height: none !important;
+    height: auto !important;
+    display: block !important;
+    box-sizing: border-box !important;
+    vertical-align: top !important;
+    text-overflow: ellipsis !important;
+}
+
+.popup-copy-history-item:hover {
+    background: #e8f4fd !important;
+    border-color: #4a9eff !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 2px 8px rgba(74, 158, 255, 0.2) !important;
+}
+
+.popup-copy-history-item:active {
+    transform: translateY(0) !important;
+    box-shadow: 0 1px 4px rgba(74, 158, 255, 0.2) !important;
+}
+
+
+.popup-copy-history-empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: #999;
+    font-size: 14px;
+}
+
+/* 다크 모드 지원 */
+@media (prefers-color-scheme: dark) {
+    .popup-copy-history-content {
+        background: #1e1e1e;
+        color: #e0e0e0;
+    }
+
+    .popup-copy-history-header {
+        background: #2a2a2a;
+        border-bottom-color: #3a3a3a;
+    }
+
+    .popup-copy-history-header h3 {
+        color: #e0e0e0;
+    }
+
+    .popup-copy-history-close {
+        color: #999;
+    }
+
+    .popup-copy-history-close:hover {
+        background: #3a3a3a;
+        color: #e0e0e0;
+    }
+
+    .popup-copy-history-settings {
+        border-bottom-color: #3a3a3a;
+    }
+
+    .popup-copy-history-settings label {
+        color: #999;
+    }
+
+    .popup-copy-history-settings select {
+        background: #2a2a2a;
+        border-color: #3a3a3a;
+        color: #e0e0e0;
+    }
+
+    .popup-copy-history-settings select:hover {
+        border-color: #555;
+    }
+
+    .popup-copy-history-item {
+        background: #2a2a2a !important;
+        border-color: #3a3a3a !important;
+        color: #e0e0e0 !important;
+        overflow: visible !important;
+        max-height: none !important;
+        height: auto !important;
+        white-space: normal !important;
+    }
+
+    .popup-copy-history-item:hover {
+        background: #1a3a4a !important;
+        border-color: #4a9eff !important;
+    }
+
+    .popup-copy-history-empty {
+        color: #666;
+    }
+}
+

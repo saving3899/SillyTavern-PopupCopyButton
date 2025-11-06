@@ -1,0 +1,12 @@
+{
+    "display_name": "팝업 복사/붙여넣기",
+    "loading_order": 200,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "user",
+    "version": "1.0.0",
+    "description": "팝업 입력창에 복사/붙여넣기 및 히스토리 기능 추가"
+}
+
