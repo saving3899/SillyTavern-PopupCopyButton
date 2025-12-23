@@ -1,23 +1,24 @@
 import { extension_settings } from '../../../extensions.js';
 import { saveSettingsDebounced } from '../../../../script.js';
 
-(function() {
+(function () {
     'use strict';
 
     const extensionName = 'PopupCopyButton';
     const STORAGE_KEY = 'popup_copy_clipboard';
-    
+
     // 설정 초기화
     if (!extension_settings[extensionName]) {
         extension_settings[extensionName] = {
             historyLimit: 5,
             daepilHistory: [],
-            jisiHistory: [] // 지시 히스토리
+            jisiHistory: [], // 지시 히스토리
+            otherHistory: [] // 기타 입력 모달 히스토리
         };
     }
 
     const settings = extension_settings[extensionName];
-    
+
     // 히스토리 배열 초기화 (없으면 생성)
     if (!settings.daepilHistory) {
         settings.daepilHistory = [];
@@ -25,17 +26,20 @@ import { saveSettingsDebounced } from '../../../../script.js';
     if (!settings.jisiHistory) {
         settings.jisiHistory = [];
     }
-    
+    if (!settings.otherHistory) {
+        settings.otherHistory = [];
+    }
+
     let observerInstance = null;
     let isObserving = false;
-    let currentPopupType = null; // 'daepil' or 'jisi' (지시)
+    let currentPopupType = null; // 'daepil', 'jisi', or 'other'
     let currentPopupInput = null;
     let currentPopupOkButton = null;
 
     // iOS 감지
     function isIOS() {
-        return /iPad|iPhone|iPod/.test(navigator.userAgent) || 
-               (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     }
 
     // iOS 클립보드 저장
@@ -66,30 +70,30 @@ import { saveSettingsDebounced } from '../../../../script.js';
         el.setAttribute('readonly', '');
         el.style.position = 'absolute';
         el.style.left = '-9999px';
-        
+
         document.body.appendChild(el);
-        
+
         const editable = el.contentEditable;
         const readOnly = el.readOnly;
-        
+
         el.contentEditable = 'true';
         el.readOnly = false;
-        
+
         const range = document.createRange();
         range.selectNodeContents(el);
-        
+
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-        
+
         el.setSelectionRange(0, 999999);
-        
+
         el.contentEditable = editable;
         el.readOnly = readOnly;
-        
+
         const successful = document.execCommand('copy');
         document.body.removeChild(el);
-        
+
         return successful;
     }
 
@@ -100,7 +104,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
             const storageSuccess = copyToStorageIOS(text);
             return clipboardSuccess || storageSuccess;
         }
-        
+
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 await navigator.clipboard.writeText(text);
@@ -117,14 +121,14 @@ import { saveSettingsDebounced } from '../../../../script.js';
             textarea.style.top = '0';
             textarea.style.left = '0';
             textarea.style.opacity = '0';
-            
+
             document.body.appendChild(textarea);
             textarea.focus();
             textarea.select();
-            
+
             const successful = document.execCommand('copy');
             document.body.removeChild(textarea);
-            
+
             return successful;
         } catch (err) {
             console.error('[Popup Copy Button] execCommand 실패:', err);
@@ -137,7 +141,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
         if (isIOS()) {
             return pasteFromStorageIOS();
         }
-        
+
         try {
             if (navigator.clipboard && navigator.clipboard.readText) {
                 const text = await navigator.clipboard.readText();
@@ -147,7 +151,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
             console.warn('[Popup Copy Button] clipboard.readText 실패:', err);
             throw new Error('클립보드 읽기 권한이 없습니다.');
         }
-        
+
         throw new Error('클립보드 API를 사용할 수 없습니다.');
     }
 
@@ -155,35 +159,36 @@ import { saveSettingsDebounced } from '../../../../script.js';
     function detectPopupType(popup) {
         // 여러 방법으로 팝업 텍스트 찾기
         const popupText = popup.querySelector('.popup-text, #dialogue_popup_text, .popup-body, .popup-content');
-        
+
         // 팝업 전체 텍스트도 확인
         const allText = popup.textContent || popup.innerText || '';
-        
+
         let text = '';
         if (popupText) {
             text = popupText.textContent || popupText.innerText || '';
         }
-        
+
         // 전체 텍스트와 찾은 텍스트를 합쳐서 확인
         const combinedText = (text + ' ' + allText).toLowerCase();
-        
+
         // '대필'이 먼저 포함되어 있으면 대필로 판단 (대필이 지시보다 우선)
         if (combinedText.includes('대필')) {
             return 'daepil'; // 대필
         } else if (combinedText.includes('지시')) {
             return 'jisi'; // 지시
         }
-        return null;
+        // 입력 필드가 있으면 'other' 타입으로 반환
+        return 'other';
     }
 
     // 히스토리에 추가 (중복 제거)
     function addToHistory(type, text) {
         if (!text || !text.trim()) return;
-        if (!type || (type !== 'daepil' && type !== 'jisi')) {
+        if (!type || (type !== 'daepil' && type !== 'jisi' && type !== 'other')) {
             console.error('[Popup Copy Button] 잘못된 히스토리 타입:', type);
             return;
         }
-        
+
         // 히스토리 배열이 없으면 생성
         if (type === 'daepil' && !settings.daepilHistory) {
             settings.daepilHistory = [];
@@ -191,10 +196,13 @@ import { saveSettingsDebounced } from '../../../../script.js';
         if (type === 'jisi' && !settings.jisiHistory) {
             settings.jisiHistory = [];
         }
-        
-        const history = type === 'daepil' ? settings.daepilHistory : settings.jisiHistory;
+        if (type === 'other' && !settings.otherHistory) {
+            settings.otherHistory = [];
+        }
+
+        const history = type === 'daepil' ? settings.daepilHistory : (type === 'jisi' ? settings.jisiHistory : settings.otherHistory);
         const limit = settings.historyLimit || 5;
-        const typeName = type === 'daepil' ? '대필' : '지시';
+        const typeName = type === 'daepil' ? '대필' : (type === 'jisi' ? '지시' : '기타');
 
         // 중복 제거
         const trimmedText = text.trim();
@@ -230,19 +238,19 @@ import { saveSettingsDebounced } from '../../../../script.js';
             console.error('[Popup Copy Button] 히스토리 모달: 타입을 확인할 수 없습니다.');
             return;
         }
-        
+
         console.log('[Popup Copy Button] 히스토리 모달 열기:', modalType);
-        
+
         // 타입 검증
-        if (modalType !== 'daepil' && modalType !== 'jisi') {
+        if (modalType !== 'daepil' && modalType !== 'jisi' && modalType !== 'other') {
             console.error('[Popup Copy Button] 잘못된 모달 타입:', modalType);
             return;
         }
-        
-        const history = modalType === 'daepil' ? (settings.daepilHistory || []) : (settings.jisiHistory || []);
+
+        const history = modalType === 'daepil' ? (settings.daepilHistory || []) : (modalType === 'jisi' ? (settings.jisiHistory || []) : (settings.otherHistory || []));
         const limit = settings.historyLimit || 5;
-        const typeName = modalType === 'daepil' ? '대필' : '지시';
-        
+        const typeName = modalType === 'daepil' ? '대필' : (modalType === 'jisi' ? '지시' : '기타');
+
         console.log('[Popup Copy Button] 히스토리 데이터:', {
             modalType,
             typeName,
@@ -262,7 +270,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
         const modal = document.createElement('div');
         modal.id = 'popup-copy-history-modal';
         modal.className = 'popup-copy-history-modal';
-        
+
         modal.innerHTML = `
             <div class="popup-copy-history-content">
                 <div class="popup-copy-history-header">
@@ -283,14 +291,14 @@ import { saveSettingsDebounced } from '../../../../script.js';
                         </label>
                     </div>
                     <div class="popup-copy-history-list">
-                        ${history.length > 0 
-                            ? history.map((item, index) => `
+                        ${history.length > 0
+                ? history.map((item, index) => `
                                 <button class="popup-copy-history-item" data-index="${index}">
                                     ${item.length > 100 ? item.substring(0, 100) + '...' : item}
                                 </button>
                             `).join('')
-                            : '<div class="popup-copy-history-empty">히스토리가 없습니다.</div>'
-                        }
+                : '<div class="popup-copy-history-empty">히스토리가 없습니다.</div>'
+            }
                     </div>
                 </div>
             </div>
@@ -324,15 +332,15 @@ import { saveSettingsDebounced } from '../../../../script.js';
         limitSelect.addEventListener('change', (e) => {
             const newLimit = parseInt(e.target.value);
             settings.historyLimit = newLimit;
-            
+
             // 현재 히스토리 제한 적용
-            const currentHistory = modalType === 'daepil' ? (settings.daepilHistory || []) : (settings.jisiHistory || []);
+            const currentHistory = modalType === 'daepil' ? (settings.daepilHistory || []) : (modalType === 'jisi' ? (settings.jisiHistory || []) : (settings.otherHistory || []));
             while (currentHistory.length > newLimit) {
                 currentHistory.pop();
             }
-            
+
             saveSettingsDebounced();
-            
+
             // 모달 새로고침
             showHistoryModal(modalType);
         });
@@ -342,24 +350,24 @@ import { saveSettingsDebounced } from '../../../../script.js';
             button.addEventListener('click', () => {
                 const index = parseInt(button.dataset.index);
                 const text = history[index];
-                
+
                 console.log('[Popup Copy Button] 히스토리 항목 클릭:', { index, text: text?.substring(0, 50), modalType });
-                
+
                 if (text && currentPopupInput) {
                     // 입력 필드에 텍스트 삽입
                     const start = currentPopupInput.selectionStart || 0;
                     const end = currentPopupInput.selectionEnd || 0;
                     const currentValue = currentPopupInput.value || '';
-                    
+
                     currentPopupInput.value = currentValue.substring(0, start) + text + currentValue.substring(end);
-                    
+
                     const newPosition = start + text.length;
                     currentPopupInput.setSelectionRange(newPosition, newPosition);
                     currentPopupInput.focus();
-                    
+
                     // 모달 닫기
                     modal.remove();
-                    
+
                     toastr.success('텍스트가 입력되었습니다.');
                 }
             });
@@ -370,7 +378,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
     async function addButtonsToPopup(popup) {
         const buttonControls = popup.querySelector('.popup-controls');
         const mainInput = popup.querySelector('.popup-input, #dialogue_popup_input');
-        
+
         if (!buttonControls || !mainInput) {
             return;
         }
@@ -379,7 +387,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
         let popupType = null;
         let attempts = 0;
         const maxAttempts = 3;
-        
+
         while (!popupType && attempts < maxAttempts) {
             popupType = detectPopupType(popup);
             if (!popupType && attempts < maxAttempts - 1) {
@@ -388,25 +396,9 @@ import { saveSettingsDebounced } from '../../../../script.js';
             }
             attempts++;
         }
-        
-        if (!popupType) {
-            // 지시/대필이 아니면 기존 버튼 제거
-            const existingButtons = popup.querySelectorAll('.popup-button-copy, .popup-button-paste, .popup-button-history');
-            existingButtons.forEach(btn => btn.remove());
-            const utilityGroup = popup.querySelector('.popup-copy-utility-buttons');
-            const actionGroup = popup.querySelector('.popup-copy-action-buttons');
-            if (utilityGroup) utilityGroup.remove();
-            if (actionGroup) {
-                // actionGroup의 버튼들을 원래 위치로 복원
-                const okButton = actionGroup.querySelector('.popup-button-ok, #dialogue_popup_ok');
-                const cancelButton = actionGroup.querySelector('.popup-button-cancel, #dialogue_popup_cancel');
-                if (okButton) buttonControls.appendChild(okButton);
-                if (cancelButton) buttonControls.appendChild(cancelButton);
-                actionGroup.remove();
-            }
-            buttonControls.classList.remove('popup-copy-has-utility-buttons');
-            return;
-        }
+
+        // popupType이 없으면 감지 실패 (입력 필드가 없는 팝업)
+        // 'other' 타입은 입력 필드가 있는 모든 팝업에 적용됨
 
         // 이미 버튼이 있으면 타입이 같은지 확인하고 업데이트
         const existingHistoryButton = popup.querySelector('.popup-button-history');
@@ -441,7 +433,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
         // 즉시 업데이트 (비동기 작업 전에)
         currentPopupType = popupType;
         currentPopupInput = mainInput;
-        
+
         console.log('[Popup Copy Button] 팝업 타입 감지:', { popupType, popupText: (popup.textContent || '').substring(0, 100) });
 
         // 확인 버튼 찾기
@@ -452,40 +444,40 @@ import { saveSettingsDebounced } from '../../../../script.js';
         // capture 단계에서 처리하여 원래 이벤트를 방해하지 않음
         if (okButton && !okButton.dataset.historyListenerAdded) {
             okButton.dataset.historyListenerAdded = 'true';
-            
+
             // 확인 버튼 클릭 시 히스토리 저장 (즉시 실행)
             const handleOkClick = (e) => {
                 // 입력값을 즉시 읽어서 저장 (팝업이 닫히기 전에)
                 const text = mainInput.value;
                 console.log('[Popup Copy Button] 확인 버튼 클릭 감지:', { text: text.substring(0, 50), popupType });
-                
+
                 if (text && text.trim()) {
                     // 즉시 히스토리에 추가 (확인 버튼이 눌렸으므로 저장)
                     addToHistory(popupType, text);
                     console.log('[Popup Copy Button] 히스토리에 저장됨');
                 }
             };
-            
+
             // capture 단계에서 먼저 실행되도록
             okButton.addEventListener('click', handleOkClick, { capture: true });
-            
+
             // result-control의 click 이벤트도 감지 (다른 방식으로 트리거될 수 있음)
             okButton.addEventListener('click', handleOkClick, { capture: false });
-            
+
             // Enter 키로 확인하는 경우도 감지
             const handleEnterKey = (e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
                     // 확인 버튼이 포커스되어 있거나, 입력 필드에서 Enter를 누른 경우
                     const activeElement = document.activeElement;
-                    const isOkButtonFocused = activeElement === okButton || 
-                                           (activeElement.closest('.popup-controls') && 
-                                            activeElement.classList.contains('result-control') &&
-                                            activeElement.dataset.result === '1');
-                    
+                    const isOkButtonFocused = activeElement === okButton ||
+                        (activeElement.closest('.popup-controls') &&
+                            activeElement.classList.contains('result-control') &&
+                            activeElement.dataset.result === '1');
+
                     if (isOkButtonFocused || (activeElement === mainInput && okButton.dataset.result === '1')) {
                         const text = mainInput.value;
                         console.log('[Popup Copy Button] Enter 키로 확인:', { text: text.substring(0, 50), popupType });
-                        
+
                         if (text && text.trim()) {
                             // 즉시 히스토리에 추가
                             addToHistory(popupType, text);
@@ -494,9 +486,9 @@ import { saveSettingsDebounced } from '../../../../script.js';
                     }
                 }
             };
-            
+
             mainInput.addEventListener('keydown', handleEnterKey);
-            
+
             // 취소 버튼 클릭 감지 (저장하지 않도록 플래그 설정)
             const cancelButton = buttonControls.querySelector('.popup-button-cancel, #dialogue_popup_cancel');
             if (cancelButton && !cancelButton.dataset.historyListenerAdded) {
@@ -507,7 +499,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
                     console.log('[Popup Copy Button] 취소 버튼 클릭 - 저장하지 않음');
                 }, { capture: true });
             }
-            
+
             // 팝업이 닫힐 때도 확인 (혹시 모를 경우 대비)
             // 단, 취소 버튼이 눌렸으면 저장하지 않음
             const handlePopupClose = () => {
@@ -516,7 +508,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
                     console.log('[Popup Copy Button] 취소로 닫힘 - 저장하지 않음');
                     return;
                 }
-                
+
                 // 팝업이 닫히기 직전에 한 번 더 확인
                 const text = mainInput.value;
                 if (text && text.trim() && !okButton.dataset.historySaved) {
@@ -526,7 +518,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
                     console.log('[Popup Copy Button] 히스토리에 저장됨 (팝업 닫힘)');
                 }
             };
-            
+
             // 팝업의 close 이벤트 감지
             popup.addEventListener('close', handlePopupClose, { once: true });
         }
@@ -541,23 +533,23 @@ import { saveSettingsDebounced } from '../../../../script.js';
         copyButton.addEventListener('click', async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            
+
             const textToCopy = mainInput.value;
             if (!textToCopy) {
                 toastr.warning('복사할 내용이 없습니다.');
                 return;
             }
-            
+
             try {
                 const success = await copyToClipboard(textToCopy);
-                
+
                 if (success) {
                     if (isIOS()) {
                         toastr.success('텍스트가 임시 저장되었습니다.');
                     } else {
                         toastr.success('텍스트가 클립보드에 복사되었습니다.');
                     }
-                    
+
                     const originalHTML = copyButton.innerHTML;
                     copyButton.innerHTML = '<i class="fa-solid fa-check"></i>&nbsp;복사됨!';
                     setTimeout(() => {
@@ -566,7 +558,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
                 } else {
                     throw new Error('복사 실패');
                 }
-                
+
             } catch (err) {
                 console.error('[Popup Copy Button] 복사 실패:', err);
                 toastr.error('복사에 실패했습니다.');
@@ -583,20 +575,20 @@ import { saveSettingsDebounced } from '../../../../script.js';
         pasteButton.addEventListener('click', async (e) => {
             e.preventDefault();
             e.stopPropagation();
-            
+
             try {
                 const text = await pasteFromClipboard();
-                
+
                 if (text) {
                     const isTextareaFocused = document.activeElement === mainInput;
-                    
+
                     if (isTextareaFocused) {
                         const start = mainInput.selectionStart;
                         const end = mainInput.selectionEnd;
                         const currentValue = mainInput.value;
-                        
+
                         mainInput.value = currentValue.substring(0, start) + text + currentValue.substring(end);
-                        
+
                         const newPosition = start + text.length;
                         mainInput.setSelectionRange(newPosition, newPosition);
                         mainInput.focus();
@@ -605,9 +597,9 @@ import { saveSettingsDebounced } from '../../../../script.js';
                         mainInput.focus();
                         mainInput.setSelectionRange(mainInput.value.length, mainInput.value.length);
                     }
-                    
+
                     toastr.success('텍스트가 붙여넣기되었습니다.');
-                    
+
                     const originalHTML = pasteButton.innerHTML;
                     pasteButton.innerHTML = '<i class="fa-solid fa-check"></i>&nbsp;완료!';
                     setTimeout(() => {
@@ -616,7 +608,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
                 } else {
                     toastr.warning('붙여넣을 내용이 없습니다.');
                 }
-                
+
             } catch (err) {
                 console.error('[Popup Copy Button] 붙여넣기 실패:', err);
                 if (!isIOS()) {
@@ -636,49 +628,47 @@ import { saveSettingsDebounced } from '../../../../script.js';
         historyButton.setAttribute('data-popup-type', popupType); // 타입을 data 속성에 저장
         historyButton.innerHTML = '<i class="fa-solid fa-clipboard"></i>';
 
-        // 팝업과 타입을 클로저로 저장 (항상 올바른 참조)
+        // 히스토리 버튼 클릭 이벤트
         historyButton.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            
-            // 클로저로 저장된 popupType을 즉시 사용 (가장 확실함)
-            let currentType = popupType;
-            
-            // 추가 확인: 현재 팝업에서 타입을 동기적으로 한 번 더 확인
-            const currentPopup = popup; // 클로저로 저장된 팝업
-            const detectedType = detectPopupType(currentPopup);
-            
-            // 감지된 타입이 있으면 사용 (더 정확할 수 있음)
-            if (detectedType && (detectedType === 'daepil' || detectedType === 'jisi')) {
-                currentType = detectedType;
-            }
-            
-            // data 속성도 업데이트 (다음 클릭을 위해)
-            if (currentType && currentType !== historyButton.getAttribute('data-popup-type')) {
-                historyButton.setAttribute('data-popup-type', currentType);
-            }
-            
-            // 전역 변수도 즉시 업데이트
-            currentPopupType = currentType;
-            if (mainInput) {
-                currentPopupInput = mainInput;
-            }
-            
-            console.log('[Popup Copy Button] 히스토리 버튼 클릭:', { 
-                closureType: popupType,
-                detectedType: detectedType,
-                finalType: currentType,
-                popupText: (currentPopup?.textContent || '').substring(0, 50)
-            });
-            
-            if (currentType && (currentType === 'daepil' || currentType === 'jisi')) {
-                showHistoryModal(currentType);
-            } else {
-                console.error('[Popup Copy Button] 히스토리 타입을 확인할 수 없습니다:', currentType);
-                toastr.error('히스토리 타입을 확인할 수 없습니다.');
-            }
-        });
 
+            // 클릭 시점에 현재 열린 팝업에서 타입 감지 (캐싱 없이 항상 새로 감지)
+            const activePopup = historyButton.closest('dialog.popup, .popup');
+            if (!activePopup) {
+                console.error('[Popup Copy Button] 활성 팝업을 찾을 수 없습니다.');
+                toastr.error('팝업을 찾을 수 없습니다.');
+                return;
+            }
+
+            // 팝업 본문에서만 타입 감지 (히스토리 모달 제외)
+            // .popup-content 또는 .popup-text 영역에서만 텍스트 확인
+            const popupContent = activePopup.querySelector('.popup-content, .popup-text, #dialogue_popup_text');
+            const popupText = popupContent ? (popupContent.textContent || '') : '';
+
+            let currentType;
+            if (popupText.includes('대필')) {
+                currentType = 'daepil';
+            } else if (popupText.includes('지시')) {
+                currentType = 'jisi';
+            } else {
+                currentType = 'other';
+            }
+
+            // 전역 변수 업데이트
+            currentPopupType = currentType;
+            const activeInput = activePopup.querySelector('.popup-input, #dialogue_popup_input');
+            if (activeInput) {
+                currentPopupInput = activeInput;
+            }
+
+            console.log('[Popup Copy Button] 히스토리 버튼 클릭:', {
+                currentType,
+                popupText: popupText.substring(0, 100)
+            });
+
+            showHistoryModal(currentType);
+        });
         // 키보드 접근성
         [copyButton, pasteButton, historyButton].forEach(button => {
             button.addEventListener('keydown', (e) => {
@@ -691,27 +681,27 @@ import { saveSettingsDebounced } from '../../../../script.js';
 
         // popup-controls에 클래스 추가 (세로 배치용)
         buttonControls.classList.add('popup-copy-has-utility-buttons');
-        
+
         // 버튼을 그룹으로 묶기
         const utilityButtonsGroup = document.createElement('div');
         utilityButtonsGroup.className = 'popup-copy-utility-buttons';
         utilityButtonsGroup.appendChild(copyButton);
         utilityButtonsGroup.appendChild(pasteButton);
         utilityButtonsGroup.appendChild(historyButton);
-        
+
         // 확인/취소 버튼을 한 줄에 묶기
         const actionButtonsGroup = document.createElement('div');
         actionButtonsGroup.className = 'popup-copy-action-buttons';
-        
+
         const cancelButton = buttonControls.querySelector('.popup-button-cancel, #dialogue_popup_cancel');
-        
+
         // 버튼 추가 순서: utility 버튼 그룹 먼저
         if (okButton) {
             buttonControls.insertBefore(utilityButtonsGroup, okButton);
         } else {
             buttonControls.appendChild(utilityButtonsGroup);
         }
-        
+
         // 확인/취소 버튼을 그룹에 추가 (원래 위치에서 이동)
         if (okButton && okButton.parentNode === buttonControls) {
             actionButtonsGroup.appendChild(okButton);
@@ -719,12 +709,12 @@ import { saveSettingsDebounced } from '../../../../script.js';
         if (cancelButton && cancelButton.parentNode === buttonControls) {
             actionButtonsGroup.appendChild(cancelButton);
         }
-        
+
         // 확인/취소 버튼 그룹 추가
         if (actionButtonsGroup.children.length > 0) {
             buttonControls.appendChild(actionButtonsGroup);
         }
-        
+
     }
 
     // 팝업 확인 및 버튼 추가
@@ -733,16 +723,16 @@ import { saveSettingsDebounced } from '../../../../script.js';
         const popups1 = document.querySelectorAll('dialog.popup[open]');
         const popups2 = document.querySelectorAll('.popup');
         const allPopups = new Set([...popups1, ...popups2]);
-        
+
         allPopups.forEach((popup) => {
             // display: none 체크를 더 유연하게
             const style = window.getComputedStyle(popup);
             const isVisible = style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
-            
+
             if (!isVisible) {
                 return;
             }
-            
+
             const mainInput = popup.querySelector('.popup-input, #dialogue_popup_input');
             if (mainInput) {
                 const inputStyle = window.getComputedStyle(mainInput);
@@ -784,7 +774,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
                 return Array.from(mutation.addedNodes).some(node => {
                     if (node.nodeType === Node.ELEMENT_NODE) {
                         return node.matches && (
-                            node.matches('dialog.popup') || 
+                            node.matches('dialog.popup') ||
                             node.matches('.popup') ||
                             node.querySelector('dialog.popup') ||
                             node.querySelector('.popup') ||
@@ -814,7 +804,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
             }
 
             if (throttleTimer) return;
-            
+
             throttleTimer = setTimeout(() => {
                 checkAndAddButtons();
                 throttleTimer = null;
@@ -827,7 +817,7 @@ import { saveSettingsDebounced } from '../../../../script.js';
             attributes: true,
             attributeFilter: ['style', 'open', 'class']
         });
-        
+
         // 주기적으로도 체크 (팝업이 MutationObserver로 감지되지 않는 경우 대비)
         setInterval(() => {
             checkAndAddButtons();
@@ -854,7 +844,6 @@ import { saveSettingsDebounced } from '../../../../script.js';
             startObserving();
 
             console.log('[Popup Copy Button] 초기화 완료 (iOS: ' + isIOS() + ')');
-            toastr.success('팝업 복사/붙여넣기 버튼 로드 완료');
 
         } catch (error) {
             console.error('[Popup Copy Button] 초기화 오류:', error);
